@@ -1,6 +1,7 @@
 import {
   BoxGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, WebGPURenderer,
 } from 'three';
+import { makeSpace } from './space.js';
 
 const scene = new Scene();
 const camera = new PerspectiveCamera(60, 1, 0.1, 4000);
@@ -11,6 +12,8 @@ const maxSpeed = 48;
 const acceleration = 18;
 const steeringSpeed = 12;
 let speed = 28;
+let reachedPlanet = false;
+const { sky, planet, goalRadius } = makeSpace(scene);
 
 const ship = new Group();
 const shipModel = new Group();
@@ -41,6 +44,7 @@ function updateCamera() {
   const { x, y, z } = ship.position;
   camera.position.set(x, y + 3.2, z + 8);
   camera.lookAt(x, y, z - 2);
+  sky.position.copy(camera.position);
 }
 
 function update(deltaTime, keys) {
@@ -61,6 +65,11 @@ function update(deltaTime, keys) {
   shipModel.rotation.z += (-horizontal * 0.38 - shipModel.rotation.z) * tiltBlend;
   shipModel.rotation.x += (vertical * 0.22 - shipModel.rotation.x) * tiltBlend;
   updateCamera();
+
+  if (!reachedPlanet && ship.position.distanceToSquared(planet.position) <= goalRadius ** 2) {
+    reachedPlanet = true;
+    console.info('Kazandın!');
+  }
 }
 
 document.body.appendChild(renderer.domElement);

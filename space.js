@@ -1,0 +1,125 @@
+import {
+  BackSide, CanvasTexture, DirectionalLight, Mesh, MeshBasicMaterial, MeshStandardNodeMaterial,
+  RepeatWrapping, SphereGeometry, SRGBColorSpace,
+} from 'three';
+import { abs, asin, atan, dFdx, dFdy, fract, positionGeometry, select, texture, vec2 } from 'three/tsl';
+
+function makeCanvasTexture(width, height, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d'), width, height);
+
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.wrapS = RepeatWrapping;
+  return map;
+}
+
+function drawStars(context, width, height) {
+  let seed = 405;
+  const random = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  context.fillStyle = '#02040e';
+  context.fillRect(0, 0, width, height);
+
+  for (let i = 0; i < 6500; i++) {
+    const x = random() * width;
+    const y = (Math.asin(2 * random() - 1) / Math.PI + 0.5) * height;
+    const brightness = random();
+    const radius = brightness > 0.97 ? 1.6 : 0.4 + 0.6 * brightness;
+    context.globalAlpha = 0.25 + 0.75 * brightness;
+    context.fillStyle = random() < 0.25 ? '#b1ceff' : '#fff8e8';
+
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+    if (x < radius || x > width - radius) {
+      const wrappedX = x < radius ? x + width : x - width;
+      context.beginPath();
+      context.arc(wrappedX, y, radius, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+}
+
+function drawPlanet(context, width, height) {
+  const image = context.createImageData(width, height);
+
+  for (let row = 0; row < height; row++) {
+    const latitude = (0.5 - (row + 0.5) / height) * Math.PI;
+    const y = Math.sin(latitude);
+    const ring = Math.cos(latitude);
+
+    for (let column = 0; column < width; column++) {
+      const longitude = ((column + 0.5) / width - 0.5) * 2 * Math.PI;
+      const x = ring * Math.cos(longitude);
+      const z = ring * Math.sin(longitude);
+
+      // Evaluate the terrain on the sphere so the texture joins at both ends.
+      const terrain = Math.sin(6 * x + 3 * y) * Math.cos(5 * z - 2 * y)
+        + 0.55 * Math.sin(11 * z - 7 * y + 4 * x)
+        + 0.18 * Math.sin(26 * x + 17 * y) * Math.cos(23 * z + 11 * y);
+      const detail = Math.sin(66 * x + 15 * z) * Math.cos(52 * y - 21 * z);
+      const land = Math.max(0, Math.min(1, (terrain - 0.23) * 6));
+      const ice = Math.max(0, Math.min(1, (Math.abs(y) + 0.035 * detail - 0.83) * 10));
+      const elevation = Math.max(0, terrain - 0.3);
+      const red = 14 + land * (34 + 55 * elevation) + 4 * detail;
+      const green = 56 + land * (49 + 29 * elevation) + 7 * detail;
+      const blue = 115 - land * 38 + 9 * detail;
+
+      const index = (row * width + column) * 4;
+      image.data[index] = red + (216 - red) * ice;
+      image.data[index + 1] = green + (233 - green) * ice;
+      image.data[index + 2] = blue + (245 - blue) * ice;
+      image.data[index + 3] = 255;
+    }
+  }
+
+  context.putImageData(image, 0, 0);
+}
+
+// Adapted from CS405 Week 9, step 5: object-space spherical UVs and seam-safe mip gradients.
+function sphericalColor(map) {
+  const direction = positionGeometry.normalize();
+  const uv = vec2(
+    atan(direction.z, direction.x).div(2 * Math.PI).add(0.5),
+    asin(direction.y.clamp(-1, 1)).div(Math.PI).add(0.5),
+  );
+  const shifted = vec2(fract(uv.x.add(0.5)), uv.y);
+  const gradient = (derivative) => {
+    const original = derivative(uv);
+    const continuous = derivative(shifted);
+    return select(abs(original.x).lessThan(abs(continuous.x)), original, continuous);
+  };
+  return texture(map, uv).grad(gradient(dFdx), gradient(dFdy));
+}
+
+export function makeSpace(scene) {
+  const sky = new Mesh(
+    new SphereGeometry(1000, 64, 32),
+    new MeshBasicMaterial({
+      map: makeCanvasTexture(2048, 1024, drawStars),
+      side: BackSide,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+    }),
+  );
+  sky.renderOrder = -1;
+
+  const planetRadius = 160;
+  const planetMaterial = new MeshStandardNodeMaterial({ roughness: 0.86 });
+  planetMaterial.colorNode = sphericalColor(makeCanvasTexture(1024, 512, drawPlanet));
+  const planet = new Mesh(new SphereGeometry(planetRadius, 96, 48), planetMaterial);
+  planet.position.set(0, 0, -3120);
+
+  const sun = new DirectionalLight(0xffedda, 2.6);
+  sun.position.set(-5, 3, 2);
+  scene.add(sky, planet, sun);
+
+  return { sky, planet, goalRadius: planetRadius * 1.5 };
+}
