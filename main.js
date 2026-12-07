@@ -1,9 +1,28 @@
-import { PerspectiveCamera, Scene, WebGPURenderer } from 'three';
+import {
+  BoxGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, WebGPURenderer,
+} from 'three';
 
 const scene = new Scene();
 const camera = new PerspectiveCamera(60, 1, 0.1, 4000);
 const renderer = new WebGPURenderer();
 const pressedKeys = new Set();
+const minSpeed = 16;
+const maxSpeed = 48;
+const acceleration = 18;
+const steeringSpeed = 12;
+let speed = 28;
+
+const ship = new Group();
+const shipModel = new Group();
+const hull = new Mesh(new BoxGeometry(0.95, 0.55, 2.6), new MeshBasicMaterial({ color: 0x9dbed4 }));
+const nose = new Mesh(new ConeGeometry(0.48, 1.3, 4), new MeshBasicMaterial({ color: 0xd4e8f3 }));
+nose.rotation.x = -Math.PI / 2;
+nose.position.z = -1.55;
+const wings = new Mesh(new BoxGeometry(3.4, 0.16, 0.72), new MeshBasicMaterial({ color: 0x3978a8 }));
+wings.position.z = 0.5;
+shipModel.add(hull, nose, wings);
+ship.add(shipModel);
+scene.add(ship);
 
 window.addEventListener('keydown', (event) => pressedKeys.add(event.code));
 window.addEventListener('keyup', (event) => pressedKeys.delete(event.code));
@@ -18,13 +37,36 @@ function resize() {
   renderer.setSize(width, height);
 }
 
-function update(_deltaTime, _keys) {
-  // Ship movement will be added in the next milestone.
+function updateCamera() {
+  const { x, y, z } = ship.position;
+  camera.position.set(x, y + 3.2, z + 8);
+  camera.lookAt(x, y, z - 2);
+}
+
+function update(deltaTime, keys) {
+  const horizontal = Number(keys.has('ArrowRight') || keys.has('KeyD'))
+    - Number(keys.has('ArrowLeft') || keys.has('KeyA'));
+  const vertical = Number(keys.has('ArrowUp') || keys.has('KeyW'))
+    - Number(keys.has('ArrowDown') || keys.has('KeyS'));
+  const throttle = Number(keys.has('KeyE')) - Number(keys.has('KeyQ'));
+
+  speed = Math.max(minSpeed, Math.min(maxSpeed, speed + throttle * acceleration * deltaTime));
+  ship.position.z -= speed * deltaTime;
+
+  const steeringStep = steeringSpeed * deltaTime / Math.max(1, Math.hypot(horizontal, vertical));
+  ship.position.x += horizontal * steeringStep;
+  ship.position.y += vertical * steeringStep;
+
+  const tiltBlend = 1 - Math.exp(-10 * deltaTime);
+  shipModel.rotation.z += (-horizontal * 0.38 - shipModel.rotation.z) * tiltBlend;
+  shipModel.rotation.x += (vertical * 0.22 - shipModel.rotation.x) * tiltBlend;
+  updateCamera();
 }
 
 document.body.appendChild(renderer.domElement);
 window.addEventListener('resize', resize);
 resize();
+updateCamera();
 
 await renderer.init();
 let previousTime = performance.now();
