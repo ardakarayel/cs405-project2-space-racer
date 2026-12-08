@@ -2,6 +2,7 @@ import {
   BoxGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, WebGPURenderer,
 } from 'three';
 import { makeSpace } from './space.js';
+import { makeCombat } from './combat.js';
 
 const scene = new Scene();
 const camera = new PerspectiveCamera(60, 1, 0.1, 4000);
@@ -26,8 +27,13 @@ wings.position.z = 0.5;
 shipModel.add(hull, nose, wings);
 ship.add(shipModel);
 scene.add(ship);
+const previousShipPosition = ship.position.clone();
+const combat = makeCombat(scene, ship, shipModel, -planet.position.z - goalRadius);
 
-window.addEventListener('keydown', (event) => pressedKeys.add(event.code));
+window.addEventListener('keydown', (event) => {
+  if (event.code === 'Space') event.preventDefault();
+  pressedKeys.add(event.code);
+});
 window.addEventListener('keyup', (event) => pressedKeys.delete(event.code));
 window.addEventListener('blur', () => pressedKeys.clear());
 
@@ -48,12 +54,15 @@ function updateCamera() {
 }
 
 function update(deltaTime, keys) {
+  if (reachedPlanet || combat.lives === 0) return;
+
   const horizontal = Number(keys.has('ArrowRight') || keys.has('KeyD'))
     - Number(keys.has('ArrowLeft') || keys.has('KeyA'));
   const vertical = Number(keys.has('ArrowUp') || keys.has('KeyW'))
     - Number(keys.has('ArrowDown') || keys.has('KeyS'));
   const throttle = Number(keys.has('KeyE')) - Number(keys.has('KeyQ'));
 
+  previousShipPosition.copy(ship.position);
   speed = Math.max(minSpeed, Math.min(maxSpeed, speed + throttle * acceleration * deltaTime));
   ship.position.z -= speed * deltaTime;
 
@@ -65,9 +74,11 @@ function update(deltaTime, keys) {
   shipModel.rotation.z += (-horizontal * 0.38 - shipModel.rotation.z) * tiltBlend;
   shipModel.rotation.x += (vertical * 0.22 - shipModel.rotation.x) * tiltBlend;
   updateCamera();
+  combat.update(deltaTime, previousShipPosition, keys.has('Space'));
 
-  if (!reachedPlanet && ship.position.distanceToSquared(planet.position) <= goalRadius ** 2) {
+  if (combat.lives > 0 && ship.position.distanceToSquared(planet.position) <= goalRadius ** 2) {
     reachedPlanet = true;
+    shipModel.visible = true;
     console.info('Kazandın!');
   }
 }
@@ -84,5 +95,6 @@ renderer.setAnimationLoop((now) => {
   const deltaTime = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
   previousTime = now;
   update(deltaTime, pressedKeys);
+  combat.draw(deltaTime);
   renderer.render(scene, camera);
 });
