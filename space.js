@@ -1,20 +1,9 @@
 import {
-  BackSide, CanvasTexture, DirectionalLight, Mesh, MeshBasicMaterial, MeshStandardNodeMaterial,
-  RepeatWrapping, SphereGeometry, SRGBColorSpace,
+  BackSide, DirectionalLight, EquirectangularReflectionMapping, Mesh, MeshBasicNodeMaterial,
+  MeshStandardNodeMaterial, RepeatWrapping, SphereGeometry,
 } from 'three';
 import { abs, asin, atan, dFdx, dFdy, fract, positionGeometry, select, texture, vec2 } from 'three/tsl';
-
-function makeCanvasTexture(width, height, draw) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  draw(canvas.getContext('2d'), width, height);
-
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  map.wrapS = RepeatWrapping;
-  return map;
-}
+import { makeCanvasTexture } from './materials.js';
 
 function drawStars(context, width, height) {
   let seed = 405;
@@ -23,7 +12,13 @@ function drawStars(context, width, height) {
     return seed / 4294967296;
   };
 
-  context.fillStyle = '#02040e';
+  const haze = context.createLinearGradient(0, 0, 0, height);
+  haze.addColorStop(0, '#02040e');
+  haze.addColorStop(0.34, '#070c20');
+  haze.addColorStop(0.54, '#18223c');
+  haze.addColorStop(0.70, '#060a19');
+  haze.addColorStop(1, '#02040e');
+  context.fillStyle = haze;
   context.fillRect(0, 0, width, height);
 
   for (let i = 0; i < 6500; i++) {
@@ -99,21 +94,32 @@ function sphericalColor(map) {
 }
 
 export function makeSpace(scene) {
+  const starMap = makeCanvasTexture(2048, 1024, drawStars);
+  starMap.wrapS = RepeatWrapping;
+  // As in Week 9 step 7, Three.js prefilters the equirectangular sky for material reflections.
+  const environment = starMap.clone();
+  environment.mapping = EquirectangularReflectionMapping;
+  environment.needsUpdate = true;
+  scene.environment = environment;
+  scene.environmentIntensity = 1.35;
+
   const sky = new Mesh(
     new SphereGeometry(1000, 64, 32),
-    new MeshBasicMaterial({
-      map: makeCanvasTexture(2048, 1024, drawStars),
+    new MeshBasicNodeMaterial({
       side: BackSide,
       depthWrite: false,
       depthTest: false,
       toneMapped: false,
     }),
   );
+  sky.material.colorNode = sphericalColor(starMap);
   sky.renderOrder = -1;
 
   const planetRadius = 160;
   const planetMaterial = new MeshStandardNodeMaterial({ roughness: 0.86 });
-  planetMaterial.colorNode = sphericalColor(makeCanvasTexture(1024, 512, drawPlanet));
+  const planetMap = makeCanvasTexture(1024, 512, drawPlanet);
+  planetMap.wrapS = RepeatWrapping;
+  planetMaterial.colorNode = sphericalColor(planetMap);
   const planet = new Mesh(new SphereGeometry(planetRadius, 96, 48), planetMaterial);
   planet.position.set(0, 0, -3120);
 

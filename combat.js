@@ -2,6 +2,7 @@ import {
   Color, CylinderGeometry, DynamicDrawUsage, Euler, IcosahedronGeometry, InstancedMesh, Matrix4,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3,
 } from 'three';
+import { makeAsteroidMaps } from './materials.js';
 
 const asteroidCount = 48;
 const shipRadius = 1.85;
@@ -88,21 +89,23 @@ function sphereHitFraction(start, end, sphereStart, sphereEnd, radius) {
 export function makeCombat(scene, ship, shipModel, routeLength) {
   const rockGeometry = makeAsteroidGeometry();
   const { center, radius } = rockGeometry.boundingSphere;
+  const unitRadius = radius + center.length();
   const rockMaterial = new MeshStandardMaterial({
+    ...makeAsteroidMaps(),
     roughness: 0.92, flatShading: true, emissive: 0x504358, emissiveIntensity: 0.32,
   });
   const rocks = new InstancedMesh(rockGeometry, rockMaterial, asteroidCount);
   rocks.name = 'Asteroid field';
   rocks.instanceMatrix.setUsage(DynamicDrawUsage);
   rocks.frustumCulled = false;
-  const asteroids = makeAsteroids(rocks, routeLength, radius + center.length());
+  let asteroids = makeAsteroids(rocks, routeLength, unitRadius);
   rocks.instanceColor.setUsage(DynamicDrawUsage);
   scene.add(rocks);
 
   const laserLength = 3.8;
   const laserGeometry = new CylinderGeometry(0.075, 0.075, laserLength, 8);
   laserGeometry.rotateX(Math.PI / 2);
-  const laserMaterial = new MeshBasicMaterial({ color: 0x6efff1, toneMapped: false });
+  const laserMaterial = new MeshBasicMaterial({ color: new Color(0x6efff1).multiplyScalar(3) });
   const lasers = [];
   const laserEnd = new Vector3();
   const matrix = new Matrix4();
@@ -234,5 +237,19 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
   }
 
   draw(0);
-  return { update, draw, get lives() { return lives; }, get score() { return score; } };
+
+  function reset() {
+    for (const { beam } of lasers) scene.remove(beam);
+    lasers.length = 0;
+    asteroids = makeAsteroids(rocks, routeLength, unitRadius);
+    elapsed = 0;
+    cooldown = 0;
+    invulnerable = 0;
+    lives = 3;
+    score = 0;
+    shipModel.visible = true;
+    draw(0);
+  }
+
+  return { update, draw, reset, get lives() { return lives; }, get score() { return score; } };
 }

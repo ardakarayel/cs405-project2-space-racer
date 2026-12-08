@@ -5,10 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Space Racer</title>
   <link rel="icon" href="data:,">
-  <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
-    canvas { display: block; }
-  </style>
+  <link rel="stylesheet" href="./game.css">
   <script type="importmap">
   {
     "imports": {
@@ -21,5 +18,28 @@
   </script>
   <script type="module" src="./main.js"></script>
 </head>
-<body></body>
+<body>
+  <dl class="hud" aria-label="Flight status">
+    <div><dt>Lives</dt><dd id="lives">3</dd></div>
+    <div><dt>Score</dt><dd id="score">0</dd></div>
+    <div><dt>To planet</dt><dd id="distance">2,880 m</dd></div>
+  </dl>
+  <main class="overlay" id="overlay">
+    <section class="panel" aria-labelledby="screen-title">
+      <h1 id="screen-title" aria-live="polite">Space Racer</h1>
+      <p id="screen-description">Fly to the planet through the asteroid field.</p>
+      <dl id="controls" class="controls">
+        <div><dt>Steer</dt><dd>WASD / Arrow keys</dd></div>
+        <div><dt>Throttle</dt><dd>E / Q</dd></div>
+        <div><dt>Fire</dt><dd>Space</dd></div>
+        <div><dt>Camera</dt><dd>C</dd></div>
+        <div><dt>Pause</dt><dd>P</dd></div>
+        <div><dt>God mode</dt><dd>G</dd></div>
+        <div><dt>Restart</dt><dd>R</dd></div>
+      </dl>
+      <button type="button" id="primary-action" disabled>Start flight</button>
+    </section>
+  </main>
+  <aside class="flight-note" id="flight-note" hidden></aside>
+</body>
 </html>
