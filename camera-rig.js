@@ -4,8 +4,8 @@ const chaseEye = new Vector3(0, 3.2, 8);
 const chaseTarget = new Vector3(0, 0, -13);
 const cockpitEye = new Vector3(0, 0.86, -0.43);
 const cockpitTarget = new Vector3(0, 0.65, -31);
-const introEye = new Vector3(-10, 6, -11);
-const introTarget = new Vector3(0, 0, -2);
+const introEye = new Vector3(-8, 6, 19);
+const introTarget = new Vector3(0, 0, -19);
 const zero = new Vector3();
 
 class CubicMotion {
@@ -74,10 +74,10 @@ export function makeCameraRig(camera, ship) {
   const returnEnd = new Quaternion();
   const returnBasis = new Matrix4();
   const introSegmentTime = 1.15;
-  const introJoint = new Vector3(-7, 4.2, 5.2);
-  const firstEndControl = new Vector3(-10, 5.05, 2.1);
-  const introTargetJoint = new Vector3(0, 0, -5);
-  const targetEndControl = new Vector3(0, 0, -3.3);
+  const introJoint = new Vector3(-5, 4.4, 11.3);
+  const firstEndControl = new Vector3(-8, 5.2, 14);
+  const introTargetJoint = new Vector3(0, 0, -16);
+  const targetEndControl = new Vector3(0, 0, -17.2);
   let introSegment = 0;
   let cockpit = false;
 
@@ -101,8 +101,12 @@ export function makeCameraRig(camera, ship) {
 
   function startIntro() {
     introSegment = 0;
-    eye.start(eye.position, firstEndControl, introJoint, introSegmentTime);
-    target.start(target.position, targetEndControl, introTargetJoint, introSegmentTime);
+    startIntroCurve(eye, introEye, firstEndControl, introJoint);
+    startIntroCurve(target, introTarget, targetEndControl, introTargetJoint);
+  }
+
+  function startIntroCurve(motion, first, second, end) {
+    motion.start(toWorld(first).clone(), toWorld(second).clone(), toWorld(end), introSegmentTime);
   }
 
   function updateIntro(deltaTime) {
@@ -113,8 +117,8 @@ export function makeCameraRig(camera, ship) {
       introSegment = 1;
       const nextEyeControl = introJoint.clone().multiplyScalar(2).sub(firstEndControl);
       const nextTargetControl = introTargetJoint.clone().multiplyScalar(2).sub(targetEndControl);
-      eye.start(nextEyeControl, chaseEye, chaseEye, introSegmentTime);
-      target.start(nextTargetControl, chaseTarget, chaseTarget, introSegmentTime);
+      startIntroCurve(eye, nextEyeControl, chaseEye, chaseEye);
+      startIntroCurve(target, nextTargetControl, chaseTarget, chaseTarget);
       eye.sample(Math.max(0, deltaTime - remaining));
       target.sample(Math.max(0, deltaTime - remaining));
     }

@@ -1,4 +1,4 @@
-import { PerspectiveCamera, RenderPipeline, Scene, Vector3, WebGPURenderer } from 'three';
+import { MathUtils, PerspectiveCamera, RenderPipeline, Scene, Vector3, WebGPURenderer } from 'three';
 import { pass, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { makeSpace } from './space.js';
@@ -7,20 +7,22 @@ import { makeCameraRig } from './camera-rig.js';
 import { makeShip } from './ship.js';
 
 const scene = new Scene();
-const camera = new PerspectiveCamera(60, 1, 0.1, 4000);
+const camera = new PerspectiveCamera(60, 1, 0.3, 4000);
 const renderer = new WebGPURenderer({ antialias: true });
 const pressedKeys = new Set();
-const minSpeed = 16;
-const maxSpeed = 48;
+const minSpeed = 17;
+const maxSpeed = 44;
 const initialSpeed = 28;
 const acceleration = 18;
 const steeringSpeed = 12;
+const flightLimitX = 60;
+const flightLimitY = 42;
 let speed = initialSpeed;
 let flightTime = 0;
 let state = 'loading';
 let pausedFrom = 'playing';
 let godFrom = 'playing';
-const { sky, planet, goalRadius } = makeSpace(scene);
+const { planet, planetMap, goalRadius, updateBackdrop } = makeSpace(scene);
 const { ship, model: shipModel, animateEngines } = makeShip(scene);
 const rig = makeCameraRig(camera, ship);
 const previousShipPosition = ship.position.clone();
@@ -86,6 +88,7 @@ function resetFlight() {
   previousShipPosition.copy(ship.position);
   shipVelocity.set(0, 0, 0);
   shipModel.rotation.set(0, 0, 0);
+  planet.rotation.y = 0;
   speed = initialSpeed;
   flightTime = 0;
   animateEngines(flightTime, 0);
@@ -159,6 +162,8 @@ function resize() {
 }
 
 function updateFlight(deltaTime, keys) {
+  if (deltaTime === 0) return;
+
   const horizontal = Number(keys.has('ArrowRight') || keys.has('KeyD'))
     - Number(keys.has('ArrowLeft') || keys.has('KeyA'));
   const vertical = Number(keys.has('ArrowUp') || keys.has('KeyW'))
@@ -170,19 +175,25 @@ function updateFlight(deltaTime, keys) {
   const steer = steeringSpeed / Math.max(1, Math.hypot(horizontal, vertical));
   shipVelocity.set(horizontal * steer, vertical * steer, -speed);
   ship.position.addScaledVector(shipVelocity, deltaTime);
+  ship.position.x = MathUtils.clamp(ship.position.x, -flightLimitX, flightLimitX);
+  ship.position.y = MathUtils.clamp(ship.position.y, -flightLimitY, flightLimitY);
+  shipVelocity.subVectors(ship.position, previousShipPosition).divideScalar(deltaTime);
 
   const tiltBlend = 1 - Math.exp(-10 * deltaTime);
   shipModel.rotation.z += (-horizontal * 0.38 - shipModel.rotation.z) * tiltBlend;
   shipModel.rotation.x += (vertical * 0.22 - shipModel.rotation.x) * tiltBlend;
   flightTime += deltaTime;
+  planet.rotation.y = flightTime * 0.03;
   animateEngines(flightTime, (speed - minSpeed) / (maxSpeed - minSpeed));
   rig.updateFollow(deltaTime, shipVelocity);
   combat.update(deltaTime, previousShipPosition, keys.has('Space'));
 
-  if (combat.lives === 0) showState('lost');
-  else if (ship.position.distanceToSquared(planet.position) <= goalRadius ** 2) {
+  if (combat.lives === 0) {
+    combat.clearLasers();
+    showState('lost');
+  } else if (ship.position.distanceToSquared(planet.position) <= goalRadius ** 2) {
     shipModel.visible = true;
-    console.info('Kazandın!');
+    combat.clearLasers();
     showState('won');
   }
 }
@@ -193,18 +204,23 @@ resize();
 
 try {
   await renderer.init();
+  const anisotropy = Math.max(1, renderer.getMaxAnisotropy());
+  planetMap.anisotropy = anisotropy;
+  combat.setAnisotropy(anisotropy);
   resetFlight();
   let previousTime = performance.now();
   await renderer.setAnimationLoop((now) => {
-    const deltaTime = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
+    const realDt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
-    if (state === 'intro' && rig.updateIntro(deltaTime)) showState('playing');
-    else if (state === 'playing') updateFlight(deltaTime, pressedKeys);
-    else if (state === 'god') rig.updateFree(deltaTime, pressedKeys);
-    else if (state === 'returning' && rig.updateReturn(deltaTime)) showState(godFrom);
+    const gameDt = state === 'playing' ? realDt : 0;
+    updateFlight(gameDt, pressedKeys);
+    if (state === 'intro' && rig.updateIntro(realDt)) showState('playing');
+    else if (state === 'god') rig.updateFree(realDt, pressedKeys);
+    else if (state === 'returning' && rig.updateReturn(realDt)) showState(godFrom);
 
-    if (state === 'playing' || state === 'won' || state === 'lost') combat.draw(deltaTime);
-    sky.position.copy(camera.position);
+    const effectDt = state === 'won' || state === 'lost' ? realDt : gameDt;
+    if (effectDt > 0) combat.draw(effectDt);
+    updateBackdrop(camera.position);
     updateHud();
     pipeline.render();
   });

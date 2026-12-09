@@ -1,6 +1,6 @@
 import {
-  BackSide, DirectionalLight, EquirectangularReflectionMapping, Mesh, MeshBasicNodeMaterial,
-  MeshStandardNodeMaterial, RepeatWrapping, SphereGeometry,
+  BackSide, Color, DirectionalLight, EquirectangularReflectionMapping, Mesh, MeshBasicNodeMaterial,
+  MeshStandardNodeMaterial, RepeatWrapping, SphereGeometry, Vector3,
 } from 'three';
 import { abs, asin, atan, dFdx, dFdy, fract, positionGeometry, select, texture, vec2 } from 'three/tsl';
 import { makeCanvasTexture } from './materials.js';
@@ -77,6 +77,27 @@ function drawPlanet(context, width, height) {
   context.putImageData(image, 0, 0);
 }
 
+function makeEnvironment(starMap, sunDirection) {
+  return makeCanvasTexture(1024, 512, (context, width, height) => {
+    context.drawImage(starMap.image, 0, 0, width, height);
+    const sunX = (Math.atan2(sunDirection.z, sunDirection.x) / (2 * Math.PI) + 0.5) * width;
+    const sunY = (0.5 - Math.asin(sunDirection.y) / Math.PI) * height;
+    const highlights = [
+      [sunX, sunY, 95, '#fff4d8', '#d37e49', '#d37e4900'],
+      [0.69 * width, 0.37 * height, 120, '#d1f7ff', '#3d83cf', '#3d83cf00'],
+      [0.47 * width, 0.67 * height, 98, '#deb6ff', '#7747b6', '#7747b600'],
+    ];
+    for (const [x, y, radius, core, halo, edge] of highlights) {
+      const glow = context.createRadialGradient(x, y, 0, x, y, radius);
+      glow.addColorStop(0, core);
+      glow.addColorStop(0.33, halo);
+      glow.addColorStop(1, edge);
+      context.fillStyle = glow;
+      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+  });
+}
+
 // Adapted from CS405 Week 9, step 5: object-space spherical UVs and seam-safe mip gradients.
 function sphericalColor(map) {
   const direction = positionGeometry.normalize();
@@ -94,14 +115,14 @@ function sphericalColor(map) {
 }
 
 export function makeSpace(scene) {
+  const sunDirection = new Vector3(-0.48, 0.32, -1).normalize();
   const starMap = makeCanvasTexture(2048, 1024, drawStars);
   starMap.wrapS = RepeatWrapping;
   // As in Week 9 step 7, Three.js prefilters the equirectangular sky for material reflections.
-  const environment = starMap.clone();
+  const environment = makeEnvironment(starMap, sunDirection);
   environment.mapping = EquirectangularReflectionMapping;
-  environment.needsUpdate = true;
   scene.environment = environment;
-  scene.environmentIntensity = 1.35;
+  scene.environmentIntensity = 1.6;
 
   const sky = new Mesh(
     new SphereGeometry(1000, 64, 32),
@@ -124,8 +145,19 @@ export function makeSpace(scene) {
   planet.position.set(0, 0, -3120);
 
   const sun = new DirectionalLight(0xffedda, 2.6);
-  sun.position.set(-5, 3, 2);
-  scene.add(sky, planet, sun);
+  sun.position.copy(sunDirection);
+  const sunDisk = new Mesh(
+    new SphereGeometry(15, 24, 16),
+    new MeshBasicNodeMaterial({ color: new Color(0xffdfad).multiplyScalar(5), depthTest: false, depthWrite: false }),
+  );
+  sunDisk.name = 'Sun';
+  sunDisk.renderOrder = -0.5;
+  scene.add(sky, planet, sun, sunDisk);
 
-  return { sky, planet, goalRadius: planetRadius * 1.5 };
+  function updateBackdrop(cameraPosition) {
+    sky.position.copy(cameraPosition);
+    sunDisk.position.copy(cameraPosition).addScaledVector(sunDirection, 900);
+  }
+
+  return { planet, planetMap, goalRadius: planetRadius * 1.5, updateBackdrop };
 }

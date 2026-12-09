@@ -45,7 +45,7 @@ export function makeEngineMap() {
 }
 
 export function makeAsteroidMaps() {
-  const size = 128;
+  const size = 256;
   const heights = new Float32Array(size * size);
   const craters = [[0.12, 0.28, 0.1], [0.43, 0.28, 0.14], [0.66, 0.51, 0.09],
     [0.83, 0.17, 0.12], [0.3, 0.7, 0.17], [0.68, 0.83, 0.13], [0.98, 0.64, 0.11]];
@@ -75,8 +75,8 @@ export function makeAsteroidMaps() {
       const index = (y * size + x) * 4;
       const tone = 194 + 72 * heightAt(x, y);
       colorPixels.set([tone, tone - 7, tone - 12, 255], index);
-      const nx = 3 * (heightAt(x - 1, y) - heightAt(x + 1, y));
-      const ny = 3 * (heightAt(x, y - 1) - heightAt(x, y + 1));
+      const nx = 9 * (heightAt(x - 1, y) - heightAt(x + 1, y));
+      const ny = 9 * (heightAt(x, y - 1) - heightAt(x, y + 1));
       const length = Math.hypot(nx, ny, 1);
       normalPixels.set([128 + 127 * nx / length, 128 + 127 * ny / length, 128 + 127 / length, 255], index);
     }
@@ -88,6 +88,7 @@ export function makeAsteroidMaps() {
   for (const texture of [map, normalMap]) {
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
+    texture.repeat.set(2, 1);
     texture.magFilter = LinearFilter;
     texture.minFilter = LinearMipmapLinearFilter;
     texture.generateMipmaps = true;

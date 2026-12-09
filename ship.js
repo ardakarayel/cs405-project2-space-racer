@@ -1,4 +1,4 @@
-import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, MeshPhysicalNodeMaterial } from 'three';
+import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, MeshPhysicalNodeMaterial, SphereGeometry } from 'three';
 import { makeEngineMap, makeHullMap } from './materials.js';
 
 export function makeShip(scene) {
@@ -14,7 +14,14 @@ export function makeShip(scene) {
   nose.position.z = -1.55;
   const wings = new Mesh(new BoxGeometry(3.4, 0.16, 0.72), paint);
   wings.position.z = 0.5;
-  model.add(hull, nose, wings);
+  const canopy = new Mesh(
+    new SphereGeometry(0.34, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new MeshPhysicalNodeMaterial({ color: 0xadc9db, metalness: 0.95, roughness: 0.08, clearcoat: 1 }),
+  );
+  canopy.name = 'Canopy';
+  canopy.scale.set(1, 0.7, 1.9);
+  canopy.position.set(0, 0.27, -0.32);
+  model.add(hull, nose, wings, canopy);
 
   const exhaustMaterial = new MeshPhysicalNodeMaterial({
     color: 0x123c45, emissive: 0x56dbff, emissiveMap: makeEngineMap(), emissiveIntensity: 4.5,
