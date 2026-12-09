@@ -115,7 +115,7 @@ function sphericalColor(map) {
 }
 
 export function makeSpace(scene) {
-  const sunDirection = new Vector3(-0.48, 0.32, -1).normalize();
+  const sunDirection = new Vector3(-1, 0.3, -0.2).normalize();
   const starMap = makeCanvasTexture(2048, 1024, drawStars);
   starMap.wrapS = RepeatWrapping;
   // As in Week 9 step 7, Three.js prefilters the equirectangular sky for material reflections.
@@ -141,6 +141,8 @@ export function makeSpace(scene) {
   const planetMap = makeCanvasTexture(1024, 512, drawPlanet);
   planetMap.wrapS = RepeatWrapping;
   planetMaterial.colorNode = sphericalColor(planetMap);
+  planetMaterial.envMap = environment;
+  planetMaterial.envMapIntensity = 0.2;
   const planet = new Mesh(new SphereGeometry(planetRadius, 96, 48), planetMaterial);
   planet.position.set(0, 0, -3120);
 
