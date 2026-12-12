@@ -8,6 +8,7 @@ const introEye = new Vector3(-8, 6, 19);
 const introTarget = new Vector3(0, 0, -19);
 const zero = new Vector3();
 
+// Cubic Bezier curve
 class CubicMotion {
   position = new Vector3();
   velocity = new Vector3();
@@ -31,6 +32,7 @@ class CubicMotion {
     this.elapsed = 0;
   }
 
+  // Rebuild the curve without a jerk: P1 = P0 + v * T / 3
   aim(end, endVelocity, duration) {
     const [p0, p1, p2, p3] = this.points;
     p0.copy(this.position);
@@ -41,6 +43,7 @@ class CubicMotion {
     this.elapsed = 0;
   }
 
+  // Bernstein form and its derivative
   sample(deltaTime, ease = false) {
     if (this.elapsed >= this.duration) return true;
     this.elapsed = Math.min(this.duration, this.elapsed + deltaTime);
@@ -86,6 +89,7 @@ export function makeCameraRig(camera, ship) {
     camera.lookAt(target.position);
   }
 
+  // Ship local frame to world space
   function toWorld(offset) {
     return position.copy(offset).applyQuaternion(ship.quaternion).add(ship.position);
   }
@@ -109,6 +113,7 @@ export function makeCameraRig(camera, ship) {
     motion.start(toWorld(first).clone(), toWorld(second).clone(), toWorld(end), introSegmentTime);
   }
 
+  // Intro path, C1 at the joint
   function updateIntro(deltaTime) {
     const remaining = eye.duration - eye.elapsed;
     const segmentDone = eye.sample(deltaTime);
@@ -126,6 +131,7 @@ export function makeCameraRig(camera, ship) {
     return introSegment === 1 && eye.elapsed >= eye.duration;
   }
 
+  // Chase and cockpit view transition
   function switchView() {
     cockpit = !cockpit;
     const nextEye = cockpit ? cockpitEye : chaseEye;
@@ -134,6 +140,7 @@ export function makeCameraRig(camera, ship) {
     targetOffset.aim(nextTarget, zero, 0.85);
   }
 
+  // Chase camera
   function follow(motion, offset, shipVelocity, deltaTime) {
     const horizon = 0.24;
     offset.sample(deltaTime);
@@ -153,6 +160,7 @@ export function makeCameraRig(camera, ship) {
     freeOrientation.setFromQuaternion(camera.quaternion, 'YXZ');
   }
 
+  // God mode: mouse look
   function turnFree(dx, dy) {
     const pitchLimit = Math.PI / 2 - 0.02;
     freeOrientation.y -= dx * 0.003;
@@ -160,6 +168,7 @@ export function makeCameraRig(camera, ship) {
     freeOrientation.z = 0;
   }
 
+  // God mode: free movement
   function updateFree(deltaTime, keys) {
     camera.quaternion.setFromEuler(freeOrientation);
     camera.getWorldDirection(freeDirection);
@@ -176,6 +185,7 @@ export function makeCameraRig(camera, ship) {
     camera.position.addScaledVector(freeStep, speed * deltaTime);
   }
 
+  // God mode: Bezier return to the ship
   function startReturn() {
     eye.reset(camera.position);
     returnStart.copy(camera.quaternion);

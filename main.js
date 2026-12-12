@@ -7,13 +7,16 @@ import { makeCameraRig } from './camera-rig.js';
 import { makeShip } from './ship.js';
 
 const scene = new Scene();
+// Near and far planes
 const camera = new PerspectiveCamera(60, 1, 0.3, 4000);
 const renderer = new WebGPURenderer({ antialias: true });
 const pressedKeys = new Set();
 const minSpeed = 17;
 const maxSpeed = 44;
 const initialSpeed = 28;
-const acceleration = 18;
+const acceleration = 30;
+const slowFov = 52;
+const fastFov = 78;
 const steeringSpeed = 12;
 const flightLimitX = 60;
 const flightLimitY = 42;
@@ -35,18 +38,20 @@ const frameColor = pass(scene, camera).getTextureNode('output');
 pipeline.outputNode = vec4(frameColor.rgb.add(bloom(frameColor, 0.7, 0.38, 1.35).rgb), 1);
 
 const ui = Object.fromEntries([
-  'lives', 'score', 'distance', 'overlay', 'screen-title', 'screen-description', 'controls', 'primary-action', 'flight-note',
+  'lives', 'score', 'speed', 'distance', 'overlay', 'screen-title', 'screen-description', 'controls', 'primary-action', 'flight-note',
 ].map((id) => [id, document.getElementById(id)]));
 const distanceFormatter = new Intl.NumberFormat('en', { maximumFractionDigits: 0 });
 
+// HUD
 function updateHud() {
   const distance = Math.max(0, ship.position.distanceTo(planet.position) - goalRadius);
-  const labels = { lives: String(combat.lives), score: String(combat.score), distance: `${distanceFormatter.format(distance)} m` };
+  const labels = { lives: String(combat.lives), score: String(combat.score), speed: `${distanceFormatter.format(speed)} m/s`, distance: `${distanceFormatter.format(distance)} m` };
   for (const [id, value] of Object.entries(labels)) {
     if (ui[id].textContent !== value) ui[id].textContent = value;
   }
 }
 
+// Game states
 function showState(nextState) {
   state = nextState;
   const screens = {
@@ -71,6 +76,12 @@ function showState(nextState) {
   ui['flight-note'].hidden = !note;
 }
 
+// Widen the view with speed so that speeding up and slowing down are visible.
+function updateSpeedView() {
+  camera.fov = MathUtils.mapLinear(speed, minSpeed, maxSpeed, slowFov, fastFov);
+  camera.updateProjectionMatrix();
+}
+
 function startFlight() {
   rig.startIntro();
   showState('intro');
@@ -81,6 +92,7 @@ function endDrag() {
   dragPointer = null;
 }
 
+// Restart without reloading the page
 function resetFlight() {
   endDrag();
   pressedKeys.clear();
@@ -90,6 +102,7 @@ function resetFlight() {
   shipModel.rotation.set(0, 0, 0);
   planet.rotation.y = 0;
   speed = initialSpeed;
+  updateSpeedView();
   flightTime = 0;
   animateEngines(flightTime, 0);
   combat.reset();
@@ -118,6 +131,7 @@ canvas.addEventListener('lostpointercapture', (event) => {
   if (event.pointerId === dragPointer) dragPointer = null;
 });
 
+// Keyboard input
 window.addEventListener('keydown', (event) => {
   const { code } = event;
   if (state === 'loading' || state === 'unavailable') return;
@@ -161,6 +175,7 @@ function resize() {
   renderer.setSize(width, height);
 }
 
+// Ship movement with speed x dt
 function updateFlight(deltaTime, keys) {
   if (deltaTime === 0) return;
 
@@ -172,9 +187,11 @@ function updateFlight(deltaTime, keys) {
 
   previousShipPosition.copy(ship.position);
   speed = Math.max(minSpeed, Math.min(maxSpeed, speed + throttle * acceleration * deltaTime));
+  updateSpeedView();
   const steer = steeringSpeed / Math.max(1, Math.hypot(horizontal, vertical));
   shipVelocity.set(horizontal * steer, vertical * steer, -speed);
   ship.position.addScaledVector(shipVelocity, deltaTime);
+  // Flight bounds
   ship.position.x = MathUtils.clamp(ship.position.x, -flightLimitX, flightLimitX);
   ship.position.y = MathUtils.clamp(ship.position.y, -flightLimitY, flightLimitY);
   shipVelocity.subVectors(ship.position, previousShipPosition).divideScalar(deltaTime);
@@ -192,6 +209,7 @@ function updateFlight(deltaTime, keys) {
     combat.clearLasers();
     showState('lost');
   } else if (ship.position.distanceToSquared(planet.position) <= goalRadius ** 2) {
+    // Win test: sphere around the planet
     shipModel.visible = true;
     combat.clearLasers();
     showState('won');
@@ -209,9 +227,11 @@ try {
   combat.setAnisotropy(anisotropy);
   resetFlight();
   let previousTime = performance.now();
+  // Game loop
   await renderer.setAnimationLoop((now) => {
     const realDt = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
+    // Pause: game clock stops, rendering continues
     const gameDt = state === 'playing' ? realDt : 0;
     updateFlight(gameDt, pressedKeys);
     if (state === 'intro' && rig.updateIntro(realDt)) showState('playing');

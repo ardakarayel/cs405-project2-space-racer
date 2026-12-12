@@ -2,6 +2,7 @@ import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, MeshPhysicalN
 import { makeEngineMap, makeHullMap } from './materials.js';
 
 export function makeShip(scene) {
+  // Scene graph: ship, model, engine mount, exhaust
   const ship = new Group();
   const model = new Group();
   const paint = new MeshPhysicalNodeMaterial({
@@ -14,6 +15,7 @@ export function makeShip(scene) {
   nose.position.z = -1.55;
   const wings = new Mesh(new BoxGeometry(3.4, 0.16, 0.72), paint);
   wings.position.z = 0.5;
+  // Cockpit glass with reflections
   const canopy = new Mesh(
     new SphereGeometry(0.34, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
     new MeshPhysicalNodeMaterial({ color: 0xadc9db, metalness: 0.95, roughness: 0.08, clearcoat: 1 }),
@@ -23,6 +25,7 @@ export function makeShip(scene) {
   canopy.position.set(0, 0.27, -0.32);
   model.add(hull, nose, wings, canopy);
 
+  // Emissive map
   const exhaustMaterial = new MeshPhysicalNodeMaterial({
     color: 0x123c45, emissive: 0x56dbff, emissiveMap: makeEngineMap(), emissiveIntensity: 4.5,
   });
@@ -42,6 +45,7 @@ export function makeShip(scene) {
   ship.add(model);
   scene.add(ship);
 
+  // Animated engine flames
   function animateEngines(time, throttle) {
     for (let i = 0; i < exhausts.length; i++) {
       const flicker = Math.sin(32 * time + i * 1.7);

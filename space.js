@@ -5,6 +5,7 @@ import {
 import { abs, asin, atan, dFdx, dFdy, fract, positionGeometry, select, texture, vec2 } from 'three/tsl';
 import { makeCanvasTexture } from './materials.js';
 
+// Sky texture
 function drawStars(context, width, height) {
   let seed = 405;
   const random = () => {
@@ -41,6 +42,7 @@ function drawStars(context, width, height) {
   }
 }
 
+// Equirectangular planet texture
 function drawPlanet(context, width, height) {
   const image = context.createImageData(width, height);
 
@@ -77,6 +79,7 @@ function drawPlanet(context, width, height) {
   context.putImageData(image, 0, 0);
 }
 
+// Environment map
 function makeEnvironment(starMap, sunDirection) {
   return makeCanvasTexture(1024, 512, (context, width, height) => {
     context.drawImage(starMap.image, 0, 0, width, height);
@@ -106,6 +109,7 @@ function sphericalColor(map) {
     asin(direction.y.clamp(-1, 1)).div(Math.PI).add(0.5),
   );
   const shifted = vec2(fract(uv.x.add(0.5)), uv.y);
+  // Seam fix: choose the smaller derivative
   const gradient = (derivative) => {
     const original = derivative(uv);
     const continuous = derivative(shifted);
@@ -115,6 +119,7 @@ function sphericalColor(map) {
 }
 
 export function makeSpace(scene) {
+  // Sun direction, also used for the environment map
   const sunDirection = new Vector3(-1, 0.3, -0.2).normalize();
   const starMap = makeCanvasTexture(2048, 1024, drawStars);
   starMap.wrapS = RepeatWrapping;
@@ -124,6 +129,7 @@ export function makeSpace(scene) {
   scene.environment = environment;
   scene.environmentIntensity = 1.6;
 
+  // Sky sphere without depth writes
   const sky = new Mesh(
     new SphereGeometry(1000, 64, 32),
     new MeshBasicNodeMaterial({
@@ -141,11 +147,13 @@ export function makeSpace(scene) {
   const planetMap = makeCanvasTexture(1024, 512, drawPlanet);
   planetMap.wrapS = RepeatWrapping;
   planetMaterial.colorNode = sphericalColor(planetMap);
+  // Weak environment light keeps the night side dark
   planetMaterial.envMap = environment;
   planetMaterial.envMapIntensity = 0.2;
   const planet = new Mesh(new SphereGeometry(planetRadius, 96, 48), planetMaterial);
   planet.position.set(0, 0, -3120);
 
+  // Star as the light source
   const sun = new DirectionalLight(0xffedda, 2.6);
   sun.position.copy(sunDirection);
   const sunDisk = new Mesh(
@@ -156,6 +164,7 @@ export function makeSpace(scene) {
   sunDisk.renderOrder = -0.5;
   scene.add(sky, planet, sun, sunDisk);
 
+  // Sky stays centred on the camera
   function updateBackdrop(cameraPosition) {
     sky.position.copy(cameraPosition);
     sunDisk.position.copy(cameraPosition).addScaledVector(sunDirection, 900);

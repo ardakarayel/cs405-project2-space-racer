@@ -8,10 +8,12 @@ export function makeCanvasTexture(width, height, draw) {
   canvas.height = height;
   draw(canvas.getContext('2d'), width, height);
   const map = new CanvasTexture(canvas);
+  // sRGB for colour textures
   map.colorSpace = SRGBColorSpace;
   return map;
 }
 
+// Ship colour texture
 export function makeHullMap() {
   return makeCanvasTexture(256, 256, (context) => {
     context.fillStyle = '#5b899c';
@@ -33,6 +35,7 @@ export function makeHullMap() {
   });
 }
 
+// Engine glow texture
 export function makeEngineMap() {
   return makeCanvasTexture(64, 64, (context) => {
     context.fillStyle = '#243d45';
@@ -44,6 +47,7 @@ export function makeEngineMap() {
   });
 }
 
+// Asteroid colour and normal maps
 export function makeAsteroidMaps() {
   const size = 256;
   const heights = new Float32Array(size * size);
@@ -75,6 +79,7 @@ export function makeAsteroidMaps() {
       const index = (y * size + x) * 4;
       const tone = 194 + 72 * heightAt(x, y);
       colorPixels.set([tone, tone - 7, tone - 12, 255], index);
+      // Normal from the height differences
       const nx = 9 * (heightAt(x - 1, y) - heightAt(x + 1, y));
       const ny = 9 * (heightAt(x, y - 1) - heightAt(x, y + 1));
       const length = Math.hypot(nx, ny, 1);
@@ -84,12 +89,14 @@ export function makeAsteroidMaps() {
 
   const map = new DataTexture(colorPixels, size, size);
   const normalMap = new DataTexture(normalPixels, size, size);
+  // Colour map is sRGB, normal map stays linear
   map.colorSpace = SRGBColorSpace;
   for (const texture of [map, normalMap]) {
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.repeat.set(2, 1);
     texture.magFilter = LinearFilter;
+    // Mipmaps with trilinear filtering
     texture.minFilter = LinearMipmapLinearFilter;
     texture.generateMipmaps = true;
     texture.needsUpdate = true;

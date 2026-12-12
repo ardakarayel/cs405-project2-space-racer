@@ -15,7 +15,9 @@ const laserRange = 350;
 const shotInterval = 0.2;
 const flashColor = new Color(0xff893a).multiplyScalar(4);
 
+// Asteroid shape: displaced sphere
 function makeAsteroidGeometry() {
+  
   // SphereGeometry splits the UV seam and gives each pole triangle its own UVs.
   const geometry = new SphereGeometry(1, 24, 16);
   const positions = geometry.attributes.position;
@@ -43,6 +45,7 @@ function makeAsteroidGeometry() {
   return geometry;
 }
 
+// Bounding sphere radius
 function scaledRadius(positions, scale) {
   let radiusSquared = 0;
   for (let i = 0; i < positions.count; i++) {
@@ -54,6 +57,7 @@ function scaledRadius(positions, scale) {
   return Math.sqrt(radiusSquared);
 }
 
+// Asteroid field: random scale, rotation and colour
 function makeAsteroids(mesh, routeLength) {
   let seed = 32334;
   const random = () => {
@@ -121,6 +125,7 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
     ...makeAsteroidMaps(),
     roughness: 0.92, emissive: 0x504358, emissiveIntensity: 0.32,
   });
+  // Instancing
   const rocks = new InstancedMesh(rockGeometry, rockMaterial, asteroidCount);
   rocks.name = 'Asteroid field';
   rocks.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -129,6 +134,7 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
   rocks.instanceColor.setUsage(DynamicDrawUsage);
   scene.add(rocks);
 
+  // Explosion particles
   const debris = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshBasicMaterial(), asteroidCount * fragmentsPerRock);
   debris.name = 'Asteroid debris';
   debris.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -155,6 +161,7 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
   let lives = 3;
   let score = 0;
 
+  // Tumbling and drifting
   function updateAsteroids(deltaTime) {
     elapsed += deltaTime;
     for (const rock of asteroids) {
@@ -168,6 +175,7 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
     }
   }
 
+  // Closest hit along the segment
   function firstImpact(start, end, padding, maxFraction = 1) {
     let closest;
     let closestFraction = Infinity;
@@ -182,6 +190,7 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
     return closest;
   }
 
+  // Flash and fragments
   function destroyRock(rock) {
     rock.active = false;
     rock.flash = flashDuration;
@@ -196,6 +205,7 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
     }
   }
 
+  // Laser with limited fire rate
   function fireLaser() {
     const tip = ship.position.clone();
     tip.y += 0.1;
@@ -209,6 +219,7 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
     cooldown = shotInterval;
   }
 
+  // Laser hit test and score
   function updateLasers(deltaTime) {
     const step = laserSpeed * deltaTime;
     if (step === 0) return;
@@ -241,6 +252,7 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
     cooldown = Math.max(0, cooldown - deltaTime);
     invulnerable = Math.max(0, invulnerable - deltaTime);
 
+    // Ship collision and lives
     if (invulnerable === 0) {
       const hit = firstImpact(previousShipPosition, ship.position, shipRadius);
       if (hit) {
@@ -250,10 +262,12 @@ export function makeCombat(scene, ship, shipModel, routeLength) {
       }
     }
 
+    // Blinking while invulnerable
     shipModel.visible = lives > 0 && (invulnerable === 0 || Math.ceil(invulnerable * 10) % 2 === 0);
     if (firing && cooldown <= 1e-8 && lives > 0) fireLaser();
   }
 
+  // Per-instance transform and colour
   function draw(deltaTime) {
     let visibleCount = 0;
     for (const rock of asteroids) {
